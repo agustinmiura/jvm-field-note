@@ -71,7 +71,70 @@ interface Hierarchy {
  * and all of its ancestors pass it as well.
  */
 fun Hierarchy.filter(nodeIdPredicate: (Int) -> Boolean): Hierarchy {
-    TODO("Implement ancestor-aware filtering.")
+
+    val conditions = BooleanArray(size)
+    for (i in 0 until size) {
+        conditions[i] = nodeIdPredicate(nodeId(i))
+    }
+
+    val rootIndices = mutableListOf<Int>()
+    for (i in 0 until size) {
+        if (depth(i) == 0) {
+            rootIndices.add(i)
+        }
+    }
+
+    val filteredIds = mutableListOf<Int>()
+    val filteredDepths = mutableListOf<Int>()
+
+    for (rootIndex in rootIndices) {
+        if (!conditions[rootIndex]) {
+            continue // a failing root removes its whole tree
+        }
+
+        filteredIds.add(nodeId(rootIndex))
+        filteredDepths.add(depth(rootIndex))
+
+        /*
+        * Depth of the paths that failed .
+        * */
+        val failedDepths = ArrayDeque<Int>()
+
+        /*
+        * Navigate the tree
+        * */
+        var index = rootIndex + 1
+        while (index < size && depth(index) != 0) {
+            val d = depth(index)
+
+            /*
+            * Clean the depths if we moved to another tree
+            * */
+            while (failedDepths.isNotEmpty() && failedDepths.last() >= d) {
+                failedDepths.removeLast()
+            }
+
+            if (!conditions[index]) {
+                /**
+                 * This node has a condition that failed so all the children must be prunned
+                 */
+                failedDepths.addLast(d)
+            } else if (failedDepths.isEmpty()) {
+                /**
+                 * Node is working add it .
+                 */
+                filteredIds.add(nodeId(index))
+                filteredDepths.add(d)
+            }
+            /*
+            * Node is ok in this case but the parent failed or other node .
+            * Not adding it
+            * */
+            index++
+        }
+    }
+
+    return ArrayBasedHierarchy(filteredIds.toIntArray(), filteredDepths.toIntArray())
 }
 
 class ArrayBasedHierarchy(
